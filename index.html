@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>金屬重量計算器</title>
+<style>
+  :root{
+    --bg:#10151c; --panel:#1a222e; --panel2:#222e3d; --line:#33445c;
+    --text:#f2f5f9; --muted:#a9b8ca; --accent:#e8b34b; --accent2:#3d7bd9;
+    --danger:#ff7a7a; --ok:#7ee2a8; --radius:16px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif;
+    background:radial-gradient(1200px 600px at 50% -10%,#24344a 0,var(--bg) 55%);color:var(--text);
+    min-height:100vh;padding:20px 14px 40px}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:28px;margin:6px 0 4px;letter-spacing:.04em}
+  .sub{color:var(--muted);margin:0 0 18px;font-size:15px}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
+    border-radius:var(--radius);padding:18px;margin-bottom:14px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .label{font-size:15px;color:var(--muted);margin:0 0 10px;font-weight:600;letter-spacing:.06em}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .grid.shapes{grid-template-columns:repeat(5,1fr)}
+  button{font:inherit;cursor:pointer}
+  .choice{background:#141c27;border:1px solid var(--line);color:var(--text);border-radius:12px;
+    padding:12px 4px;font-size:16px;line-height:1.25;transition:.15s}
+  .choice small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+  .choice:hover{border-color:var(--accent)}
+  .choice.active{background:linear-gradient(180deg,#f4c65d,#dfa62f);color:#221a05;border-color:#f4c65d;font-weight:700}
+  .choice.active small{color:#5c4a12}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:16px;margin-bottom:6px}
+  .field label .hint{color:var(--muted);font-size:13px}
+  .inputrow{display:flex;align-items:center;gap:8px}
+  input[type=number]{flex:1;width:100%;font-size:20px;padding:13px 14px;border-radius:12px;
+    border:1px solid var(--line);background:#0e141d;color:var(--text);outline:none}
+  input[type=number]:focus{border-color:var(--accent)}
+  .unit{color:var(--muted);font-size:15px;min-width:30px}
+  .error{display:none;color:var(--danger);font-size:15px;margin-top:4px;line-height:1.5}
+  .error.show{display:block}
+  .result{text-align:center;padding:8px 0 2px}
+  .result .cap{color:var(--muted);font-size:15px;letter-spacing:.1em}
+  .weight{font-size:52px;font-weight:800;color:var(--accent);line-height:1.15;font-variant-numeric:tabular-nums;word-break:break-all}
+  .weight .g{font-size:26px;color:var(--text);font-weight:600}
+  .detail{color:var(--muted);font-size:14px;line-height:1.7;font-variant-numeric:tabular-nums}
+  .copy{width:100%;margin-top:14px;padding:14px;border:none;border-radius:12px;font-size:17px;font-weight:700;
+    background:var(--accent2);color:#fff}
+  .copy:active{transform:scale(.99)}
+  .note{color:var(--muted);font-size:13px;line-height:1.7;margin:0}
+  @media (max-width:520px){
+    .grid.shapes{grid-template-columns:repeat(3,1fr)}
+    .weight{font-size:44px}
+    h1{font-size:25px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⚖️ 金屬重量計算器</h1>
+  <p class="sub">尺寸輸入 mm，重量以 g 顯示（小數後三位），輸入即時計算。</p>
+
+  <div class="card">
+    <p class="label">材質（密度 g/cm³）</p>
+    <div class="grid" id="materials"></div>
+  </div>
+
+  <div class="card">
+    <p class="label">形狀</p>
+    <div class="grid shapes" id="shapes"></div>
+  </div>
+
+  <div class="card">
+    <p class="label">尺寸（mm）</p>
+    <div id="fields"></div>
+    <p class="error" id="error"></p>
+  </div>
+
+  <div class="card">
+    <div class="result">
+      <div class="cap">重量</div>
+      <div class="weight"><span id="weight">—</span> <span class="g">g</span></div>
+      <div class="detail" id="detail"></div>
+    </div>
+    <button class="copy" id="copyBtn" type="button">複製結果</button>
+  </div>
+
+  <p class="note">說明：四角／六角的「對角」可不輸入；有輸入時，會用對邊與對角分別算截面積，取較大者計算（最大計）。圓扁的對邊不可大於圓外徑。密度為常用參考值，實際重量依材質牌號與公差為準。</p>
+</div>
+
+<script>
+"use strict";
+//CALC_START
+const MATERIALS = [
+  { id:"carbon",    name:"一般碳鋼", density:7.85 },
+  { id:"tungsten",  name:"鎢鋼",     density:14.50 },
+  { id:"stainless", name:"不銹鋼",   density:7.93 },
+  { id:"titanium",  name:"鈦合金",   density:4.51 },
+  { id:"copper",    name:"銅",       density:8.96 },
+  { id:"aluminum",  name:"鋁",       density:2.70 }
+];
+
+// 截面積 mm²；v 為輸入值物件。回傳 {area, note} 或 {error}
+function crossSection(shape, v){
+  const pos = (x)=> typeof x==="number" && isFinite(x) && x>0;
+  if(shape==="round"){
+    if(!pos(v.diameter)) return {error:"請輸入圓外徑（大於 0）。"};
+    return {area: Math.PI*v.diameter*v.diameter/4};
+  }
+  if(shape==="hollow"){
+    if(!pos(v.outer)) return {error:"請輸入外徑（大於 0）。"};
+    if(!pos(v.inner)) return {error:"請輸入內徑（大於 0）。"};
+    if(v.inner>=v.outer) return {error:"內徑必須小於外徑。"};
+    return {area: Math.PI*(v.outer*v.outer-v.inner*v.inner)/4};
+  }
+  if(shape==="square"){
+    if(!pos(v.flat)) return {error:"請輸入對邊（大於 0）。"};
+    let area = v.flat*v.flat, note="以對邊計算";
+    if(v.diag!==null && v.diag!==undefined && v.diag!==""){
+      if(!pos(v.diag)) return {error:"對角必須大於 0，或留空不輸入。"};
+      const byDiag = v.diag*v.diag/2;
+      if(byDiag>area){ area=byDiag; note="對角算出的截面積較大，以對角計算（最大計）"; }
+      else note="對邊算出的截面積較大，以對邊計算（最大計）";
+    }
+    return {area, note};
+  }
+  if(shape==="hex"){
+    if(!pos(v.flat)) return {error:"請輸入對邊（大於 0）。"};
+    let area = (Math.sqrt(3)/2)*v.flat*v.flat, note="以對邊計算";
+    if(v.diag!==null && v.diag!==undefined && v.diag!==""){
+      if(!pos(v.diag)) return {error:"對角必須大於 0，或留空不輸入。"};
+      const byDiag = (3*Math.sqrt(3)/8)*v.diag*v.diag;
+      if(byDiag>area){ area=byDiag; note="對角算出的截面積較大，以對角計算（最大計）"; }
+      else note="對邊算出的截面積較大，以對邊計算（最大計）";
+    }
+    return {area, note};
+  }
+  if(shape==="roundflat"){
+    if(!pos(v.diameter)) return {error:"請輸入圓外徑（大於 0）。"};
+    if(!pos(v.flat)) return {error:"請輸入對邊（大於 0）。"};
+    if(v.flat>v.diameter) return {error:"對邊不可大於圓外徑，請重新輸入。"};
+    const R=v.diameter/2, h=v.flat/2;
+    const area = 2*(h*Math.sqrt(Math.max(R*R-h*h,0)) + R*R*Math.asin(Math.min(h/R,1)));
+    return {area};
+  }
+  return {error:"未知形狀。"};
+}
+
+// 重量 g = 截面積(mm²) × 長度(mm) ÷ 1000 × 密度(g/cm³)
+function weightGrams(areaMm2, lengthMm, density){
+  return areaMm2*lengthMm/1000*density;
+}
+//CALC_END
+
+const SHAPES = [
+  { id:"round",     name:"圓",     fields:[
+    {key:"diameter", label:"圓外徑"} ]},
+  { id:"hollow",    name:"空心圓", fields:[
+    {key:"outer", label:"外徑"}, {key:"inner", label:"內徑"} ]},
+  { id:"square",    name:"四角",   fields:[
+    {key:"flat", label:"對邊"}, {key:"diag", label:"對角", hint:"可不輸入，有輸入取較大截面積"} ]},
+  { id:"hex",       name:"六角",   fields:[
+    {key:"flat", label:"對邊"}, {key:"diag", label:"對角", hint:"可不輸入，有輸入取較大截面積"} ]},
+  { id:"roundflat", name:"圓扁",   fields:[
+    {key:"diameter", label:"圓外徑"}, {key:"flat", label:"對邊", hint:"不可大於圓外徑"} ]}
+];
+
+let material = MATERIALS[0];
+let shape = SHAPES[0];
+const values = {}; // 保留各形狀已輸入的尺寸，切換形狀不消失
+
+const $ = (id)=>document.getElementById(id);
+
+function renderChoices(){
+  $("materials").innerHTML = MATERIALS.map(m=>
+    `<button type="button" class="choice${m.id===material.id?" active":""}" data-mat="${m.id}">${m.name}<small>${m.density.toFixed(2)}</small></button>`
+  ).join("");
+  $("shapes").innerHTML = SHAPES.map(s=>
+    `<button type="button" class="choice${s.id===shape.id?" active":""}" data-shape="${s.id}">${s.name}</button>`
+  ).join("");
+  document.querySelectorAll("[data-mat]").forEach(b=>b.onclick=()=>{
+    material = MATERIALS.find(m=>m.id===b.dataset.mat); renderChoices(); calc();
+  });
+  document.querySelectorAll("[data-shape]").forEach(b=>b.onclick=()=>{
+    shape = SHAPES.find(s=>s.id===b.dataset.shape); renderChoices(); renderFields(); calc();
+  });
+}
+
+function renderFields(){
+  const defs = shape.fields.concat([{key:"length", label:"長度"}]);
+  $("fields").innerHTML = defs.map(f=>`
+    <div class="field">
+      <label for="in_${f.key}">${f.label}${f.hint?` <span class="hint">（${f.hint}）</span>`:""}</label>
+      <div class="inputrow">
+        <input type="number" id="in_${f.key}" inputmode="decimal" min="0" step="any"
+               placeholder="0" value="${values[shape.id+":"+f.key] ?? ""}">
+        <span class="unit">mm</span>
+      </div>
+    </div>`).join("");
+  defs.forEach(f=>{
+    $("in_"+f.key).addEventListener("input", (e)=>{
+      values[shape.id+":"+f.key] = e.target.value; calc();
+    });
+  });
+}
+
+function readValues(){
+  const v = {};
+  shape.fields.forEach(f=>{
+    const raw = values[shape.id+":"+f.key];
+    v[f.key] = (raw===undefined || raw==="") ? "" : parseFloat(raw);
+  });
+  const lenRaw = values[shape.id+":length"];
+  v.length = (lenRaw===undefined || lenRaw==="") ? "" : parseFloat(lenRaw);
+  return v;
+}
+
+let lastResultText = "";
+
+function calc(){
+  const v = readValues();
+  const err = $("error");
+  const showError = (msg)=>{
+    err.textContent = msg; err.classList.add("show");
+    $("weight").textContent = "—"; $("detail").textContent = ""; lastResultText = "";
+  };
+  err.classList.remove("show");
+
+  const cs = crossSection(shape.id, v);
+  if(cs.error) return showError(cs.error);
+  if(!(typeof v.length==="number" && isFinite(v.length) && v.length>0))
+    return showError("請輸入長度（大於 0）。");
+
+  const grams = weightGrams(cs.area, v.length, material.density);
+  const volumeCm3 = cs.area*v.length/1000;
+  $("weight").textContent = grams.toFixed(3);
+  $("detail").innerHTML =
+    `${material.name}（密度 ${material.density.toFixed(2)} g/cm³）・${shape.name}<br>` +
+    `截面積 ${cs.area.toFixed(3)} mm²・體積 ${volumeCm3.toFixed(3)} cm³` +
+    (cs.note ? `<br>${cs.note}` : "");
+  lastResultText =
+    `金屬重量計算：${material.name} ${shape.name}，重量 ${grams.toFixed(3)} g` +
+    `（截面積 ${cs.area.toFixed(3)} mm²，長度 ${v.length} mm，密度 ${material.density.toFixed(2)} g/cm³）`;
+}
+
+$("copyBtn").onclick = async ()=>{
+  if(!lastResultText){ $("copyBtn").textContent = "先輸入尺寸再複製"; setTimeout(()=>$("copyBtn").textContent="複製結果",1500); return; }
+  try{
+    await navigator.clipboard.writeText(lastResultText);
+    $("copyBtn").textContent = "已複製 ✓";
+  }catch(e){
+    $("copyBtn").textContent = "複製失敗，請長按結果";
+  }
+  setTimeout(()=>$("copyBtn").textContent="複製結果",1500);
+};
+
+renderChoices();
+renderFields();
+calc();
+</script>
+</body>
+</html>
